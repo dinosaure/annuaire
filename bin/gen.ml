@@ -4,7 +4,14 @@ let guard ~err fn = if fn () then Ok () else Error err
 let ( let@ ) finally fn = Fun.protect ~finally fn
 let ( let* ) = Result.bind
 
-let run (ipaddr, port) domain seed =
+let run_ca domain seed pem =
+  Mirage_crypto_rng_unix.use_default ();
+  let* cert, { Dns.Tlsa.data; _ } = CA.ca ~seed domain in
+  if pem then Fmt.pr "%s%!" (X509.Certificate.encode_pem cert)
+  else Fmt.pr "%s\n%!" (Base64.encode_string data);
+  Ok ()
+
+let run_leaf (ipaddr, port) domain seed =
   Mirage_crypto_rng_unix.use_default ();
   Miou_unix.run ~domains:0 @@ fun () ->
   let hed, he = Happy_eyeballs_miou_unix.create () in
@@ -30,6 +37,12 @@ let run (ipaddr, port) domain seed =
   | Error _ ->
       error_msgf "No _gen record published by the given resolver %a (%a)"
         Domain_name.pp domain Ipaddr.pp ipaddr
+
+let run ipaddr domain seed ca pem =
+  match (ca, ipaddr) with
+  | true, _ -> run_ca domain seed pem
+  | false, Some ipaddr -> run_leaf ipaddr domain seed
+  | false, None -> error_msgf "IPADDR is required (unless --ca is given)"
 
 open Cmdliner
 
@@ -80,11 +93,24 @@ let ipaddr =
 let ipaddr =
   let doc = "The IP address of the DNS resolver." in
   let open Arg in
-  required & pos 0 (some ipaddr) None & info [] ~doc ~docv:"IPADDR[:PORT]"
+  value & pos 0 (some ipaddr) None & info [] ~doc ~docv:"IPADDR[:PORT]"
+
+let ca =
+  let doc =
+    "Print the SPKI fingerprint (SHA256, base64) of the stable CA which signs \
+     the TLS certificates of the unikernel. Unlike the leaf fingerprint, it \
+     does not change when the certificate is renewed and it can be shared \
+     publicly (DANE-TA, $(b,2 1 1))."
+  in
+  Arg.(value & flag & info [ "ca" ] ~doc)
+
+let pem =
+  let doc = "With $(b,--ca), print the CA certificate (PEM) instead." in
+  Arg.(value & flag & info [ "pem" ] ~doc)
 
 let term =
   let open Term in
-  const run $ ipaddr $ domain $ seed |> term_result ~usage:false
+  const run $ ipaddr $ domain $ seed $ ca $ pem |> term_result ~usage:false
 
 let cmd =
   let info = Cmd.info "gen" in
