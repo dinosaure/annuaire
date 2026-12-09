@@ -35,7 +35,8 @@ let first_cidrv4 lst =
   let fn = function Ipaddr.V4 _ -> true | _ -> false in
   List.find fn lst |> function Ipaddr.V4 cidrv4 -> cidrv4 | _ -> assert false
 
-let run _ stack cache_size features authenticator domain lifetime seed =
+let run _ stack cache_size ip_protocol features authenticator
+    domain lifetime seed =
   Mkernel.(run [ rng; stack ]) @@ fun rng (daemon, tcp, udp) () ->
   let@ () = fun () -> Mirage_crypto_rng_mkernel.kill rng in
   let@ () = fun () -> Mnet.kill daemon in
@@ -51,7 +52,8 @@ let run _ stack cache_size features authenticator domain lifetime seed =
   let cfg = Tls.Config.client ~authenticator () in
   let cfg = Result.get_ok cfg in
   let _resolver, daemon =
-    Resolver.create ~features ~cache_size ~tls cfg tcp udp primary
+    Resolver.create ~features ~ip_protocol ~cache_size ~tls cfg
+      tcp udp primary
   in
   let@ () = fun () -> Resolver.kill daemon in
   compact ()
@@ -204,12 +206,30 @@ let cache_size =
   let open Arg in
   value & opt positive 10_0000 & info [ "cache-size" ] ~doc ~docv:"NUMBER"
 
+let ip_protocol =
+  let doc =
+    "The IP protocol used to query the authoritative name servers: $(b,ipv4), \
+     $(b,ipv6) or $(b,both). With $(b,both), the resolution still works if one \
+     of them is not available, but it can be slower: prefer $(b,ipv4) on a \
+     network without IPv6. With $(b,ipv6), domains whose name servers only \
+     have an IPv4 address can not be resolved. Clients are always served over \
+     IPv4 and IPv6."
+  in
+  let protocols =
+    [ ("ipv4", `Ipv4_only); ("ipv6", `Ipv6_only); ("both", `Both) ]
+  in
+  let open Arg in
+  value
+  & opt (enum protocols) `Both
+  & info [ "ip-protocol" ] ~doc ~docv:"PROTOCOL"
+
 let term =
   let open Term in
   const run
   $ Mnet_cli.setup_logs
   $ Mnet_cli.setup "service"
   $ cache_size
+  $ ip_protocol
   $ features
   $ setup_authenticator
   $ domain
