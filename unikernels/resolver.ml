@@ -649,8 +649,8 @@ let kill daemon =
   Option.iter Miou.cancel daemon.crt_update;
   Miou.cancel daemon.ticker
 
-let create ?(features = []) ?(ip_protocol = `Ipv4_only) ?cache_size ?tls cfg tcp
-    udp primary =
+let create ?(features = []) ?(ip_protocol = `Both) ?cache_size
+    ?tls cfg tcp udp primary =
   let rng len = Mirage_crypto_rng.generate len in
   let opportunistic = List.mem `Opportunistic_tls_authoritative features in
   let now = Mirage_ptime.now () in
