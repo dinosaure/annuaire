@@ -48,8 +48,8 @@ let first_cidrv4 lst =
   let fn = function Ipaddr.V4 _ -> true | _ -> false in
   List.find fn lst |> function Ipaddr.V4 cidrv4 -> cidrv4 | _ -> assert false
 
-let run _ stack recursive nameservers happy_eyeballs domain lifetime seed
-    cache_size tick =
+let run _ stack recursive nameservers happy_eyeballs domain hostnames lifetime
+    seed cache_size tick =
   Mkernel.run [ rng; stack; cachet ~name:"ban" ]
   @@ fun rng (daemon, tcp, udp) ban () ->
   let@ () = fun () -> Mirage_crypto_rng_mkernel.kill rng in
@@ -62,7 +62,7 @@ let run _ stack recursive nameservers happy_eyeballs domain lifetime seed
     let addresses = Mnet.addresses daemon in
     let ipaddr = Ipaddr.V4.Prefix.address (first_cidrv4 addresses) in
     let lifetime = Ptime.Span.of_int_s (Duration.to_sec lifetime) in
-    CA.cfg ~lifetime ~seed ipaddr domain
+    CA.cfg ~lifetime ~hostnames ~seed ipaddr domain
   in
   let nameservers, refresher =
     let fn (ipaddr, host, seed) =
@@ -125,6 +125,22 @@ let domain =
   in
   let open Arg in
   required & opt (some domain) None & info [ "domain" ] ~doc ~docv:"DOMAIN"
+
+let hostname =
+  let parser str =
+    let* domain_name = Domain_name.of_string str in
+    Domain_name.host domain_name
+  in
+  Arg.conv (parser, Domain_name.pp)
+
+let hostnames =
+  let doc =
+    "Public name of the server (e.g. dns.example.com), added to the TLS \
+     certificate, so that DNS-over-TLS clients reaching it by this name accept \
+     it without being told to expect $(b,--domain). It can be repeated."
+  in
+  let open Arg in
+  value & opt_all hostname [] & info [ "tls-hostname" ] ~doc ~docv:"HOSTNAME"
 
 let duration =
   let parser = Duration.of_string in
@@ -213,6 +229,7 @@ let term =
   $ Mnet_dns_cli.nameservers ()
   $ setup_happy_eyeballs
   $ domain
+  $ hostnames
   $ lifetime
   $ seed
   $ cache_size

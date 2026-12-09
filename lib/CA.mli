@@ -4,15 +4,24 @@ val cfg :
      ?lifetime:Ptime.span
   -> ?ttl:int32
   -> ?count:int
+  -> ?hostnames:[ `host ] Domain_name.t list
   -> seed:string
   -> Ipaddr.V4.t
   -> [ `host ] Domain_name.t
   -> cfg
 
 val domain : cfg -> [ `host ] Domain_name.t
+val hostnames : cfg -> [ `host ] Domain_name.t list
 val ttl : cfg -> int32
 val lifetime : cfg -> Ptime.span
 val count : cfg -> int
+val ca_certificate : cfg -> X509.Certificate.t
+val ca_tlsa : cfg -> Dns.Tlsa.t
+
+val ca :
+     seed:string
+  -> [ `host ] Domain_name.t
+  -> (X509.Certificate.t * Dns.Tlsa.t, [> `Msg of string ]) result
 
 val generate :
   cfg -> (Tls.Config.server * Dns.Tlsa.t * Ptime.t, [> `Msg of string ]) result
