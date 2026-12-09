@@ -175,7 +175,8 @@ let query trie question data hdr proto =
       let data = `Rcode_error (rcode, opcode, answer) in
       let reply = reply hdr question proto data in
       Some (reply, rcode)
-  | Ok (_flags (* TODO *), answer, additional) ->
+  | Ok (flags, answer, additional) ->
+      let hdr = (fst hdr, Dns.Packet.Flags.union flags (snd hdr)) in
       let data = `Answer answer in
       let ttl = Dns.Packet.minimum_ttl data in
       let pkt = Dns.Packet.create ?additional hdr question data in
@@ -378,6 +379,11 @@ let blocked_reply hdr question proto =
   let data = `Rcode_error (Dns.Rcode.NXDomain, Dns.Opcode.Query, Some answer) in
   reply hdr question proto data
 
+let reply_header (id, flags) =
+  let open Dns.Packet in
+  let copied = Flags.of_list [ `Recursion_desired; `Checking_disabled ] in
+  (id, Flags.add `Recursion_available (Flags.inter flags copied))
+
 let handler t proto ipaddr str =
   match Dns.Packet.decode str with
   | Error err ->
@@ -385,7 +391,7 @@ let handler t proto ipaddr str =
       let answer = Dns.Packet.raw_error str Dns.Rcode.FormErr in
       Option.map (fun r -> (0l, r)) answer
   | Ok pkt ->
-      let hdr = pkt.Dns.Packet.header
+      let hdr = reply_header pkt.Dns.Packet.header
       and question = pkt.Dns.Packet.question
       and data = pkt.Dns.Packet.data in
       let name = fst question in
